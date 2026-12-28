@@ -221,6 +221,8 @@
             <div><small>Net</small><b id="dayNet">$0.00</b></div>
           </div>
           <p>PulseBot-recorded trades on this device; not a full broker statement.</p>
+          <button class="connect-btn" id="resetDay" type="button">Reset today’s stats</button>
+          <p>Resets displayed totals for this account mode only; daily loss protection is not reset.</p>
         </div>
         <div class="market-tools">
           <input class="market-search" id="marketSearch" type="search" placeholder="Search markets" aria-label="Search markets">
@@ -265,7 +267,7 @@
                   <option value="macd">MACD crossover</option>
                   <option value="breakout">20-tick breakout</option>
                   <option value="mean">Bollinger mean reversion</option>
-                  <option value="grid">Stop grid · fixed size (practice only)</option>
+                  <option value="grid">Stop grid · fixed size (practice + Deriv)</option>
                 </select>
               </label>
               <label>Confirm signal (ticks)<input id="confirmTicks" type="number" value="3" min="1" max="10"></label>
@@ -286,7 +288,7 @@
             <p class="hint">Safer defaults: $1 stake, one open position, three-tick confirmation, and a $10 daily net-loss limit. The limit includes open P/L and stops new trades; it cannot guarantee a maximum loss or close live contracts.</p>
             <p class="hint" id="botState">Scanning waits for a strategy signal. Higher tick confirmation can reduce noise but may miss entries.</p>
             <p class="hint" id="tradeStyleHint" hidden>Practice Rise / Fall uses an illustrative 85% payout estimate; actual Deriv payouts vary by contract and market.</p>
-            <p class="hint" id="gridHint" hidden>The recording shows a size-doubling stop grid. This safer simulator uses fixed stakes, at most three levels per side, and practice quotes only; it cannot place live grid orders. Grid systems can still lose money.</p>
+            <p class="hint" id="gridHint" hidden>The recording shows a size-doubling stop grid. PulseBot instead uses the same fixed stake at each level, at most three levels per side, and a maximum of three open positions. It requires Multiplier trade type. With Deriv connected it submits market orders at live price levels—not resting MT5 pending orders. Grid systems can still lose money.</p>
             <p class="hint" id="triggerHint">Set a price to refresh the selected market’s position when it crosses that level. The strategy chooses Buy or Sell. Try strategies in practice before using live mode.</p>
           </div>
         </section>
@@ -386,19 +388,27 @@
         data[m[0]].push(base+wave+drift);
       }
     });
-    let sym='frxXAUUSD',bal=START,open=[],closed=[],on=false,side=null,candidate=0,candidateTicks=0,ws,api=null,accountType=null,accountId=null,accountCurrency='USD',busy=false,pendingOrderSym=null,pendingOrderDir=null,retryAfter=0,money=0,ping,live={},marketFilter='All',gridAnchor=null,gridUpLevels=0,gridDownLevels=0;
+    let sym='frxXAUUSD',bal=START,open=[],closed=[],on=false,side=null,candidate=0,candidateTicks=0,ws,api=null,accountType=null,accountId=null,accountCurrency='USD',busy=false,pendingOrderSym=null,pendingOrderDir=null,pendingGridDirection=null,retryAfter=0,money=0,ping,live={},marketFilter='All',gridAnchor=null,gridUpLevels=0,gridDownLevels=0;
     const closing=new Set();
     const liveSymbols=new Set();
     const liveTickAt={};
     const dailyKey='pulsebot-daily-v1';
     const localDay=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
     const emptyResults=()=>({won:0,lost:0,trades:0});
-    const emptyDay=()=>({date:localDay(),practice:emptyResults(),demo:emptyResults(),real:emptyResults()});
+    const accountModes=['practice','demo','real'];
+    const emptyRisk=()=>({practice:{net:0,locked:false},demo:{net:0,locked:false},real:{net:0,locked:false}});
+    const emptyDay=()=>({date:localDay(),practice:emptyResults(),demo:emptyResults(),real:emptyResults(),risk:emptyRisk()});
     let dailyStats=emptyDay();
     try{
       const saved=JSON.parse(localStorage.getItem(dailyKey)||'null');
       const valid=result=>result&&Number.isFinite(result.won)&&result.won>=0&&Number.isFinite(result.lost)&&result.lost>=0&&Number.isInteger(result.trades)&&result.trades>=0;
-      if(saved&&saved.date===localDay()&&['practice','demo','real'].every(mode=>valid(saved[mode])))dailyStats=saved;
+      if(saved&&saved.date===localDay()&&accountModes.every(mode=>valid(saved[mode]))){
+        dailyStats=saved;
+        if(!saved.risk||!accountModes.every(mode=>saved.risk[mode]&&Number.isFinite(saved.risk[mode].net)&&typeof saved.risk[mode].locked==='boolean')){
+          dailyStats.risk=emptyRisk();
+          accountModes.forEach(mode=>dailyStats.risk[mode].net=saved[mode].won-saved[mode].lost);
+        }
+      }
     }catch(error){console.warn('PulseBot could not restore daily results from this browser.',error);}
     const meta=id=>M.find(m=>m[0]===id)||[id,id,id,id,100];
     const label=id=>meta(id)[1];
@@ -423,29 +433,48 @@
     function lossLimitHit(){
       rollDaily();
       const limit=+$('lossLimit').value;
-      const results=dailyStats[getMode()];
-      return limit>0&&(results.lost-results.won-currentOpenPnl())>=limit;
+      const risk=dailyStats.risk[getMode()];
+      return risk.locked||(limit>0&&risk.net-currentOpenPnl()<=-limit);
     }
     function getMode(){return accountType||'practice';}
     function todayResults(){rollDaily();return dailyStats[getMode()];}
     function rollDaily(){
       if(dailyStats.date!==localDay())dailyStats=emptyDay();
     }
+    function saveDaily(){
+      try{localStorage.setItem(dailyKey,JSON.stringify(dailyStats));}
+      catch(error){console.error('PulseBot could not save daily results in this browser.',error);say('Daily results are shown for this session but could not be saved in this browser.');}
+    }
+    function enforceLossLimit(){
+      if(!lossLimitHit())return false;
+      dailyStats.risk[getMode()].locked=true;
+      saveDaily();
+      power(false);
+      say('Daily net-loss limit reached. New trades are stopped; check any open positions.');
+      return true;
+    }
+    function resetDayResults(){
+      if(!confirm(`Reset today’s displayed results for ${getMode()} mode? This does not reset daily loss protection.`))return;
+      rollDaily();
+      dailyStats[getMode()]=emptyResults();
+      saveDaily();
+      draw();
+      say('Today’s displayed results were reset. Daily loss protection remains in effect.');
+    }
     function recordResult(value){
       rollDaily();
-      const results=dailyStats[accountType||'practice'];
+      const mode=getMode(),results=dailyStats[mode];
       results.trades++;
       if(value>0)results.won+=value;
       if(value<0)results.lost+=Math.abs(value);
-      try{localStorage.setItem(dailyKey,JSON.stringify(dailyStats));}
-      catch(error){console.error('PulseBot could not save daily results in this browser.',error);say('Daily results are shown for this session but could not be saved in this browser.');}
-      if(lossLimitHit()){power(false);say('Daily net-loss limit reached. The bot stopped; check any open positions.');}
+      dailyStats.risk[mode].net+=value;
+      saveDaily();
+      enforceLossLimit();
     }
 
     function trade(dir,automated=false,source='manual'){
-      if(lossLimitHit()){power(false);say('Daily net-loss limit reached. New trades are stopped.');return false;}
-      if($('strat').value==='grid'&&source!=='grid'){say('Choose another strategy for manual orders. The stop grid is practice-only.');return false;}
-      if(source==='grid'&&api){power(false);say('The fixed-size grid simulator only runs with practice quotes.');return false;}
+      if(enforceLossLimit())return false;
+      if($('strat').value==='grid'&&source!=='grid'){say('With Stop grid selected, entries are controlled by the bot; choose another strategy for a manual trade.');return false;}
       if(api&&(!ws||ws.readyState!==1||!liveSymbols.has(sym))){say('Live market prices are unavailable for this market. Orders are paused until fresh prices arrive.');return false;}
       if(api&&Date.now()<retryAfter)return false;
       if(api&&accountType==='real'&&!automated&&!confirm('Place this order on your LIVE Deriv account with real funds?'))return false;
@@ -522,21 +551,28 @@
     }
     function gridTick(previous,q){
       if(!on||$('strat').value!=='grid'||!Number.isFinite(previous)||previous<=0)return;
-      if(api){power(false);say('The fixed-size grid simulator only runs with practice quotes.');return;}
       if(!Number.isFinite(gridAnchor)||gridAnchor<=0)gridAnchor=previous;
       const step=+$('gridStep').value,levels=Math.max(1,Math.min(3,Math.floor(+$('gridLevels').value)||1));
       if(!(step>0&&step<=5)){power(false);say('Grid spacing must be greater than 0 and no more than 5%.');return;}
       const upPrice=gridAnchor*(1+step/100*(gridUpLevels+1));
       const downPrice=gridAnchor*(1-step/100*(gridDownLevels+1));
-      const direction=previous<upPrice&&q>=upPrice?1:previous>downPrice&&q<=downPrice?-1:0;
+      const direction=q>previous&&q>=upPrice?1:q<previous&&q<=downPrice?-1:0;
       if(!direction){$('botState').textContent='Practice-only fixed-size stop grid · waiting for a price level';return;}
       const filled=direction>0?gridUpLevels:gridDownLevels;
       if(filled>=levels){$('botState').textContent=`${direction>0?'Buy':'Sell'} grid reached its ${levels}-level cap`;return;}
       if(count()>=maxPositions()){$('botState').textContent='Position limit reached · grid waits for an open position to close';return;}
       if(trade(direction,true,'grid')){
-        if(direction>0)gridUpLevels++;else gridDownLevels++;
-        $('botState').textContent=`Practice grid filled ${direction>0?'Buy':'Sell'} · fixed stake · ${direction>0?gridUpLevels:gridDownLevels}/${levels} levels`;
+        if(api){
+          pendingGridDirection=direction;
+          $('botState').textContent=`Deriv grid order requested · fixed stake · ${filled+1}/${levels} ${direction>0?'Buy':'Sell'} levels`;
+        }else{
+          advanceGrid(direction);
+          $('botState').textContent=`Practice grid filled ${direction>0?'Buy':'Sell'} · fixed stake · ${direction>0?gridUpLevels:gridDownLevels}/${levels} levels`;
+        }
       }
+    }
+    function advanceGrid(direction){
+      if(direction>0)gridUpLevels++;else gridDownLevels++;
     }
     function draw(){
       rollDaily();
@@ -624,7 +660,7 @@
         const value=pnl(p);
         if(value>=+$('tp').value||value<=-+$('sl').value)close(p);
       });
-      if(on&&lossLimitHit()){power(false);say('Daily net-loss limit reached. The bot stopped; check any open positions.');}
+      if(on)enforceLossLimit();
       if(hit){
         open.filter(p=>p.sym===id).slice().forEach(close);
         if(api)closePositions(id);
@@ -680,7 +716,7 @@
       const m=JSON.parse(e.data);
       if(m.error){
         if(m.echo_req&&(m.echo_req.proposal||m.echo_req.buy)){
-          busy=false;pendingOrderSym=null;pendingOrderDir=null;side=null;candidate=0;candidateTicks=0;retryAfter=Date.now()+1500;
+          busy=false;pendingOrderSym=null;pendingOrderDir=null;pendingGridDirection=null;side=null;candidate=0;candidateTicks=0;retryAfter=Date.now()+1500;
         }
         if(m.echo_req&&m.echo_req.sell)closing.delete(String(m.echo_req.sell));
         say(m.error.message);draw();return;
@@ -692,7 +728,7 @@
       });
       if(m.msg_type==='proposal'){
         const price=+(m.proposal.ask_price||$('stake').value);
-        if(!send({buy:m.proposal.id,price}))busy=false;
+        if(!send({buy:m.proposal.id,price})){busy=false;pendingGridDirection=null;}
       }
       if(m.msg_type==='buy'){
         busy=false;
@@ -700,6 +736,7 @@
         const direction=pendingOrderDir||(['MULTUP','CALL'].includes(m.buy.contract_type)?1:-1);
         pendingOrderSym=null;pendingOrderDir=null;
         live[m.buy.contract_id]={t:`${direction>0?'Buy':'Sell'} ${label(symbol)} #${m.buy.contract_id}`,v:0,sym:symbol,dir:direction};
+        if(pendingGridDirection!==null){advanceGrid(pendingGridDirection);pendingGridDirection=null;$('botState').textContent=`Deriv grid filled ${direction>0?'Buy':'Sell'} · fixed stake · ${direction>0?gridUpLevels:gridDownLevels} level${(direction>0?gridUpLevels:gridDownLevels)===1?'':'s'} filled`;}
         watch(m.buy.contract_id);
       }
       const c=m.proposal_open_contract;
@@ -712,13 +749,13 @@
           if(wasOpen){closed.unshift({t,v:value});recordResult(value);}
         }else live[id]={t,v:+c.profit||0,sym:c.underlying||c.underlying_symbol||live[id]?.sym,dir:['MULTUP','CALL'].includes(c.contract_type)?1:-1};
       }
-      if(on&&lossLimitHit()){power(false);say('Daily net-loss limit reached. The bot stopped; check any open positions.');}
+      if(on)enforceLossLimit();
       draw();
     }
     function unlink(message){
       clearInterval(ping);
       if(api){api.onclose=null;api.close();}
-      api=null;accountId=null;accountType=null;live={};closing.clear();busy=false;pendingOrderSym=null;pendingOrderDir=null;retryAfter=0;closed=[];power(false);
+      api=null;accountId=null;accountType=null;live={};closing.clear();busy=false;pendingOrderSym=null;pendingOrderDir=null;pendingGridDirection=null;retryAfter=0;closed=[];power(false);
       accountCurrency='USD';$('stakeLabel').textContent='Stake (USD)';
       $('lossLimitLabel').textContent='Daily loss limit (USD)';$('tpLabel').textContent='Take profit (USD)';$('slLabel').textContent='Stop loss (USD)';
       $('conn').disabled=false;$('accountType').disabled=false;$('conn').textContent='Connect account';$('mode').textContent='Practice mode · Virtual funds';
@@ -765,19 +802,21 @@
       }
     }
     function power(v){
-      if(v&&lossLimitHit())return say('Daily net-loss limit reached. New trades are stopped.');
-      if(v&&$('strat').value==='grid'&&api)return say('The fixed-size grid simulator is practice-only. Disconnect Deriv to use it.');
+      if(v&&enforceLossLimit())return;
+      if(v&&$('strat').value==='grid'&&$('tradeStyle').value!=='multiplier')return say('Choose Multiplier trade type before starting the stop grid.');
       if(v&&api&&(!ws||ws.readyState!==1||!liveSymbols.has(sym)))return say('The bot needs fresh market prices for this symbol before it can trade.');
-      if(v&&api&&accountType==='real'&&!confirm('Start automated trading on your LIVE Deriv account? The bot will send real-money orders using your settings.'))return;
+      if(v&&api&&accountType==='real'&&!confirm($('strat').value==='grid'?'Start a LIVE fixed-stake stop grid on Deriv? It sends real market orders at crossed live price levels using the configured stake and multiplier. It does not place resting pending orders; real losses are possible.':'Start automated trading on your LIVE Deriv account? The bot will send real-money orders using your settings.'))return;
       if(v&&$('strat').value==='grid'){gridAnchor=last(sym);gridUpLevels=0;gridDownLevels=0;}
-      on=v;side=null;candidate=0;candidateTicks=0;$('botState').textContent=v?'Scanning for the selected strategy’s next setup.':'Bot stopped.';$('power').className=v?'power on':'power';$('power').textContent=v?'Bot active — stop':'Start bot';$('power').setAttribute('aria-pressed',v);
+      on=v;side=null;candidate=0;candidateTicks=0;
+      const grid=$('strat').value==='grid';
+      $('botState').textContent=v?(grid?(api?'Deriv fixed-stake stop grid active · waiting for a price level':'Practice fixed-stake stop grid active · waiting for a price level'):'Scanning for the selected strategy’s next setup.'):'Bot stopped.';
+      $('power').className=v?'power on':'power';$('power').textContent=v?'Bot active — stop':'Start bot';$('power').setAttribute('aria-pressed',v);
       $('status').textContent=v?'Running':'Offline';$('statusWrap').className=v?'status active':'status';
     }
     function syncStrategyFields(){
       const grid=$('strat').value==='grid';
       $('gridStepField').hidden=!grid;$('gridLevelsField').hidden=!grid;$('gridHint').hidden=!grid;$('triggerField').hidden=grid;$('triggerHint').hidden=grid;
-      if(grid&&on&&api){power(false);say('The fixed-size grid simulator is practice-only. Disconnect Deriv before starting it.');}
-      else if(grid)$('botState').textContent='Practice-only fixed-size stop grid · starts at the current market price';
+      if(grid)$('botState').textContent=api?'Deriv fixed-stake stop grid · starts at the current live market price':'Practice fixed-stake stop grid · starts at the current market price';
     }
     function syncTradeStyle(){
       const riseFall=$('tradeStyle').value==='risefall';
@@ -870,6 +909,7 @@
       if(api)closePositions();else open.slice().forEach(close);
       draw();
     };
+    $('resetDay').onclick=resetDayResults;
     $('accountType').onchange=()=>{$('liveWarning').hidden=$('accountType').value!=='real'};
     $('marketSearch').oninput=filterMarkets;
     $('confirmTicks').onchange=()=>{candidate=0;candidateTicks=0;};
