@@ -83,6 +83,7 @@
     .power { width: 100%; height: 42px; border: 0; border-radius: 8px; background: var(--purple); color: white; font-weight: 800; }
     .power.on { background: var(--green); color: #071311; }
     .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
+    .hint { margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
     label { color: var(--muted); font-size: 10px; }
     input, select { width: 100%; height: 38px; margin-top: 5px; border: 1px solid var(--line); border-radius: 7px; background: #0d111c; color: var(--text); padding: 0 9px; outline: none; }
     input:focus, select:focus { border-color: #62698a; }
@@ -98,9 +99,10 @@
     .connect { margin-top: 12px; padding: 12px 14px 14px; }
     .connect h3 { margin: 0 0 8px; font-size: 12px; }
     .connect p { margin: 0 0 9px; color: var(--muted); font-size: 10px; }
-    .connect-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
-    .connect-row input { height: 34px; }
-    .connect-btn { height: 34px; margin-top: 15px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); color: var(--text); }
+    .connect-row { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+    .connect-row input, .connect-row select { height: 34px; }
+    .connect-btn { height: 34px; margin-top: 10px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); color: var(--text); }
+    #liveWarning:not([hidden]) { color: #ffcc78; }
     #note { min-height: 16px; color: var(--muted); font-size: 10px; margin: 8px 18px 0; }
     @media (max-width: 900px) {
       .layout { grid-template-columns: 175px minmax(0,1fr); }
@@ -122,7 +124,8 @@
       .right { display: block; margin-top: 10px; }
       .positions { border-left: 0; border-top: 1px solid var(--line); }
       .connect-row { grid-template-columns: 1fr 1fr; }
-      .connect-btn { grid-column: 1 / -1; }
+      .connect-row label:last-child { grid-column: 1 / -1; }
+      .connect-btn { width: 100%; }
     }
   </style>
 </head>
@@ -161,7 +164,7 @@
         </div>
         <div class="chart-wrap">
           <canvas id="chart" width="600" height="300" aria-label="Price chart"></canvas>
-          <div class="chart-labels">20 tick MA · Live</div>
+          <div class="chart-labels" id="feedLabel">20 tick MA · simulated practice feed</div>
         </div>
         <div id="note" role="status"></div>
         <div class="trade-bar">
@@ -179,12 +182,14 @@
               <label class="wide">Strategy
                 <select id="strat"><option value="trend">Trend follow</option><option value="rsi">RSI reversal</option></select>
               </label>
-              <label>Stake (USD)<input id="stake" type="number" value="10" min="1"></label>
+              <label><span id="stakeLabel">Stake (USD)</span><input id="stake" type="number" value="10" min="1"></label>
               <label>Multiplier<input id="mult" type="number" value="100" min="1"></label>
               <label>Take profit<input id="tp" type="number" value="8" min=".5"></label>
               <label>Stop loss<input id="sl" type="number" value="8" min=".5"></label>
               <label class="wide">Max open positions<input id="max" type="number" value="3" min="1" max="10"></label>
+              <label class="wide">Trigger price (optional)<input id="trigger" type="number" step="any" placeholder="e.g. 2350.00"></label>
             </div>
+            <p class="hint">When the bot is on, crossing this price closes open positions for the selected market and opens one new trade using the current strategy signal.</p>
           </div>
         </section>
 
@@ -199,13 +204,17 @@
         </section>
 
         <section class="panel connect">
-          <h3>Deriv demo account</h3>
-          <p>Optional. Connect with a PAT app and demo token.</p>
+          <h3>Deriv account</h3>
+          <p>Connect with a PAT app and account token. Live mode can place real-money orders.</p>
           <div class="connect-row">
+            <label>Account
+              <select id="accountType"><option value="demo">Demo</option><option value="real">Live</option></select>
+            </label>
             <label>App ID<input id="app" autocomplete="off" placeholder="App ID"></label>
             <label>API token<input id="tok" type="password" autocomplete="off" placeholder="Token"></label>
-            <button class="connect-btn" id="conn">Connect</button>
           </div>
+          <p class="hint" id="liveWarning" hidden>Live account selected. Connecting exposes real funds to manual and automated orders. The bot starts only after a separate confirmation.</p>
+          <button class="connect-btn" id="conn">Connect account</button>
           <div id="msg" style="color:var(--muted);font-size:10px;margin-top:8px"></div>
         </section>
       </aside>
@@ -242,17 +251,26 @@
         data[m[0]].push(base+wave+drift);
       }
     });
-    let sym='frxXAUUSD',bal=START,open=[],closed=[],on=false,side=null,ws,api=null,busy=false,money=0,ping,live={};
+    let sym='frxXAUUSD',bal=START,open=[],closed=[],on=false,side=null,ws,api=null,accountType=null,accountId=null,accountCurrency='USD',busy=false,pendingOrderSym=null,pendingOrderDir=null,money=0,ping,live={};
+    const closing=new Set();
+    const liveSymbols=new Set();
     const meta=id=>M.find(m=>m[0]===id)||[id,id,id,id,100];
     const label=id=>meta(id)[1];
     const last=id=>data[id][data[id].length-1];
     const avg=(a,n)=>a.slice(-n).reduce((x,y)=>x+y,0)/Math.min(n,a.length);
     const pnl=p=>Math.max(-p.stake,p.stake*p.mult*p.dir*(last(p.sym)/p.at-1));
     const say=t=>{$('note').textContent=t;$('msg').textContent=t};
-    const send=o=>api&&api.readyState===1&&api.send(JSON.stringify(o));
-    const count=()=>api?Object.keys(live).length+(busy?1:0):open.length;
+    const send=o=>{
+      if(!api||api.readyState!==1)return false;
+      api.send(JSON.stringify(o));
+      return true;
+    };
+    const count=()=>api?Object.keys(live).filter(id=>!closing.has(String(id))).length+(busy?1:0):open.length;
 
-    function trade(dir){
+    function trade(dir,automated=false){
+      if(api&&(!ws||ws.readyState!==1||!liveSymbols.has(sym)))return say('Live market prices are unavailable for this market. Orders are paused until fresh prices arrive.');
+      if(api&&accountType==='real'&&!automated&&!confirm('Place this order on your LIVE Deriv account with real funds?'))return;
+      if(busy)return say('Waiting for the current Deriv order response.');
       if(count()>=+$('max').value)return say('Maximum open positions reached.');
       if(!last(sym))return say('Waiting for a live price.');
       const stake=+$('stake').value,mult=+$('mult').value;
@@ -262,8 +280,12 @@
       draw();
     }
     function order(dir){
+      if(!api||api.readyState!==1)return say('Deriv is not connected.');
       busy=true;
-      send({proposal:1,amount:+$('stake').value,basis:'stake',currency:'USD',contract_type:dir>0?'MULTUP':'MULTDOWN',multiplier:+$('mult').value,underlying_symbol:sym,limit_order:{take_profit:+$('tp').value,stop_loss:+$('sl').value}});
+      pendingOrderSym=sym;pendingOrderDir=dir;
+      if(!send({proposal:1,amount:+$('stake').value,basis:'stake',currency:accountCurrency,contract_type:dir>0?'MULTUP':'MULTDOWN',multiplier:+$('mult').value,underlying_symbol:pendingOrderSym,limit_order:{take_profit:+$('tp').value,stop_loss:+$('sl').value}})){
+        busy=false;pendingOrderSym=null;pendingOrderDir=null;say('Could not send the order request to Deriv.');
+      }
     }
     function close(p){
       const v=pnl(p); bal+=v; closed.unshift({t:(p.dir>0?'Buy ':'Sell ')+label(p.sym),v});
@@ -279,16 +301,19 @@
     function draw(){
       const rows=api?Object.values(live):open.map(p=>({t:(p.dir>0?'Buy ':'Sell ')+label(p.sym),v:pnl(p)}));
       const total=rows.reduce((a,p)=>a+p.v,0);
-      $('bal').textContent='$'+(api?money:bal).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-      $('pl').textContent=(total>=0?'+':'')+'$'+Math.abs(total).toFixed(2);
+      const unit=api?accountCurrency:'$';
+      const balance=(api?money:bal).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+      $('bal').textContent=api?balance+' '+unit:'$'+balance;
+      $('pl').textContent=(total>=0?'+':'-')+unit+Math.abs(total).toFixed(2);
       $('pl').className=total>=0?'green':'red';
       $('n').textContent=closed.length+' '+(closed.length===1?'trade':'trades');
       $('wr').textContent=closed.length?Math.round(closed.filter(c=>c.v>0).length/closed.length*100)+'%':'–';
-      $('pos').innerHTML=rows.length?rows.map(p=>`<div class="position"><span>${p.t}</span><b class="pnl ${p.v>=0?'green':'red'}">${p.v>=0?'+':'-'}$${Math.abs(p.v).toFixed(2)}</b></div>`).join(''):'<div class="empty">No open positions</div>';
-      $('hist').innerHTML=closed.length?closed.slice(0,8).map(c=>`<div class="history-row"><span>${c.t}</span><b class="${c.v>=0?'green':'red'}">${c.v>=0?'+':'-'}$${Math.abs(c.v).toFixed(2)}</b></div>`).join(''):'<div class="empty">No trades yet</div>';
+      $('pos').innerHTML=rows.length?rows.map(p=>`<div class="position"><span>${p.t}</span><b class="pnl ${p.v>=0?'green':'red'}">${p.v>=0?'+':'-'}${unit}${Math.abs(p.v).toFixed(2)}</b></div>`).join(''):'<div class="empty">No open positions</div>';
+      $('hist').innerHTML=closed.length?closed.slice(0,8).map(c=>`<div class="history-row"><span>${c.t}</span><b class="${c.v>=0?'green':'red'}">${c.v>=0?'+':'-'}${unit}${Math.abs(c.v).toFixed(2)}</b></div>`).join(''):'<div class="empty">No trades yet</div>';
 
       const m=meta(sym),a=data[sym];
       $('title').textContent=m[1]; $('ticker').textContent=m[2]; $('instrumentCoin').textContent=m[3];
+      $('feedLabel').textContent='20 tick MA · '+(liveSymbols.has(sym)?'live market prices':'simulated practice feed');
       $('price').textContent=a.length?last(sym).toLocaleString(undefined,{maximumFractionDigits:5}):'Waiting…';
       if(a.length){
         const d=(last(sym)/a[0]-1)*100;
@@ -313,11 +338,23 @@
       el.querySelector('.market-change').innerHTML=`<span class="${d>=0?'green':'red'}">${d>=0?'+':''}${d.toFixed(2)}%</span>`;
     }
     function tick(id,q){
-      const a=data[id];a.push(q);if(a.length>120)a.shift();chip(id);
+      const a=data[id],previous=last(id);
+      a.push(q);if(a.length>120)a.shift();chip(id);
       open.filter(p=>p.sym===id).forEach(p=>{const v=pnl(p);if(v>=+$('tp').value||v<=-+$('sl').value)close(p)});
+      const trigger=+$('trigger').value;
+      const hit=on&&id===sym&&Number.isFinite(trigger)&&trigger>0&&previous!==undefined&&
+        ((previous<trigger&&q>=trigger)||(previous>trigger&&q<=trigger));
+      if(hit){
+        open.filter(p=>p.sym===id).slice().forEach(close);
+        if(api)closePositions(id);
+        const action=signal(a);
+        side=action;
+        if(action&&!busy&&count()<+$('max').value)trade(action,true);
+        say(action?'Trigger hit — position refreshed using the current strategy.':'Trigger hit — positions closed; waiting for a strategy signal.');
+      }
       if(id===sym&&a.length>=20){
         const s=signal(a);
-        if(on&&s&&s!==side&&!busy&&count()<+$('max').value)trade(s);
+        if(!hit&&on&&s&&s!==side&&!busy&&count()<+$('max').value)trade(s,true);
         side=$('strat').value==='rsi'?s:(s||side);
       }
       draw();
@@ -329,12 +366,103 @@
         const m=JSON.parse(e.data),id=m.echo_req&&(m.echo_req.ticks_history||m.echo_req.ticks);
         if(!data[id])return;
         if(m.error){say(m.error.message);return}
-        if(m.history){data[id]=m.history.prices.map(Number);chip(id);draw()}
-        else if(m.tick)tick(id,+m.tick.quote);
+        if(m.history){data[id]=m.history.prices.map(Number);liveSymbols.add(id);chip(id);draw()}
+        else if(m.tick){liveSymbols.add(id);tick(id,+m.tick.quote)}
       };
-      ws.onclose=()=>setTimeout(connectPublic,3000);
+      ws.onclose=()=>{liveSymbols.clear();draw();if(api)say('Market data disconnected. Orders are paused until prices resume.');setTimeout(connectPublic,3000)};
+    }
+    const watch=id=>send({proposal_open_contract:1,contract_id:id,subscribe:1});
+    function closePositions(market){
+      Object.entries(live).forEach(([id,p])=>{
+        if(market&&p.sym!==market)return;
+        if(closing.has(String(id)))return;
+        closing.add(String(id));
+        if(!send({sell:+id,price:0}))closing.delete(String(id));
+      });
+    }
+    function onApi(e){
+      const m=JSON.parse(e.data);
+      if(m.error){
+        if(m.echo_req&&(m.echo_req.proposal||m.echo_req.buy)){busy=false;pendingOrderSym=null;pendingOrderDir=null;}
+        if(m.echo_req&&m.echo_req.sell)closing.delete(String(m.echo_req.sell));
+        say(m.error.message);draw();return;
+      }
+      if(m.msg_type==='balance')money=+m.balance.balance;
+      if(m.msg_type==='portfolio')(m.portfolio.contracts||[]).forEach(c=>{
+        live[c.contract_id]={t:'Contract '+c.contract_id,v:+c.profit||0,sym:c.underlying||c.underlying_symbol};
+        watch(c.contract_id);
+      });
+      if(m.msg_type==='proposal'){
+        const price=+(m.proposal.ask_price||$('stake').value);
+        if(!send({buy:m.proposal.id,price}))busy=false;
+      }
+      if(m.msg_type==='buy'){
+        busy=false;
+        const symbol=m.buy.underlying||m.buy.symbol||pendingOrderSym||sym;
+        const direction=pendingOrderDir||(m.buy.contract_type==='MULTUP'?1:-1);
+        pendingOrderSym=null;pendingOrderDir=null;
+        live[m.buy.contract_id]={t:`${direction>0?'Buy':'Sell'} ${label(symbol)} #${m.buy.contract_id}`,v:0,sym:symbol,dir:direction};
+        watch(m.buy.contract_id);
+      }
+      const c=m.proposal_open_contract;
+      if(c&&c.contract_id){
+        const id=String(c.contract_id);
+        const t=`${c.contract_type==='MULTUP'?'Buy':'Sell'} ${label(c.underlying||c.underlying_symbol||sym)} #${id}`;
+        if(c.is_sold){
+          if(live[id])closed.unshift({t,v:+c.profit||0});
+          delete live[id];closing.delete(id);
+        }else live[id]={t,v:+c.profit||0,sym:c.underlying||c.underlying_symbol||live[id]?.sym,dir:c.contract_type==='MULTUP'?1:-1};
+      }
+      draw();
+    }
+    function unlink(message){
+      clearInterval(ping);
+      if(api){api.onclose=null;api.close();}
+      api=null;accountId=null;accountType=null;live={};closing.clear();busy=false;pendingOrderSym=null;pendingOrderDir=null;closed=[];power(false);
+      accountCurrency='USD';$('stakeLabel').textContent='Stake (USD)';
+      $('conn').disabled=false;$('accountType').disabled=false;$('conn').textContent='Connect account';$('mode').textContent='Practice mode · Virtual funds';
+      say(message);draw();
+    }
+    async function link(){
+      const app=$('app').value.trim(),token=$('tok').value.trim(),requestedType=$('accountType').value;
+      if(!app||!token)return say('Enter your Deriv App ID and API token.');
+      if(requestedType==='real'&&!confirm('Connect to your LIVE Deriv account? Trades can use real money. You will also confirm before starting the bot.'))return;
+      $('conn').disabled=true;$('accountType').disabled=true;$('conn').textContent='Connecting…';say('Connecting to Deriv…');
+      const base='https://api.derivws.com/trading/v1/options/accounts';
+      const headers={Authorization:'Bearer '+token,'Deriv-App-ID':app};
+      try{
+        const get=async(url,method='GET')=>{
+          const response=await fetch(url,{method,headers});
+          if(!response.ok)throw Error('Deriv refused the request ('+response.status+'). Check the App ID, token and permissions.');
+          return (await response.json()).data;
+        };
+        const data=await get(base);
+        const account=[].concat(data.accounts||data).find(a=>a.account_type===requestedType);
+        if(!account)throw Error('No '+(requestedType==='real'?'live':'demo')+' account was found for this token.');
+        const result=await get(base+'/'+encodeURIComponent(account.account_id)+'/otp','POST');
+        const url=result.url;
+        const expected=requestedType==='real'?'/ws/real':'/ws/demo';
+        if(typeof url!=='string'||!url.includes(expected))throw Error('Deriv did not return the expected '+requestedType+' account connection. Connection stopped.');
+        api=new WebSocket(url);accountType=requestedType;accountId=account.account_id;accountCurrency=account.currency||'USD';
+        $('stakeLabel').textContent='Stake ('+accountCurrency+')';api.onmessage=onApi;
+        api.onclose=()=>unlink('Deriv disconnected. Check any open positions on Deriv before reconnecting.');
+        api.onerror=()=>unlink('Deriv connection failed. Check your account and try again.');
+        api.onopen=()=>{
+          $('tok').value='';$('conn').disabled=false;$('conn').textContent='Disconnect';
+          $('mode').textContent=(requestedType==='real'?'LIVE account':'Demo account')+' · '+account.account_id;
+          say(requestedType==='real'?'Live account connected. Manual orders and bot trading use real funds.':'Demo account connected. Orders use virtual funds.');
+          send({balance:1,subscribe:1});send({portfolio:1});
+          ping=setInterval(()=>send({ping:1}),30000);draw();
+        };
+      }catch(error){
+        say(error instanceof TypeError?'Could not reach Deriv from this page.':error.message);
+      }finally{
+        if(!api){$('conn').disabled=false;$('accountType').disabled=false;$('conn').textContent='Connect account';}
+      }
     }
     function power(v){
+      if(v&&api&&(!ws||ws.readyState!==1||!liveSymbols.has(sym)))return say('The bot needs fresh market prices for this symbol before it can trade.');
+      if(v&&api&&accountType==='real'&&!confirm('Start automated trading on your LIVE Deriv account? The bot will send real-money orders using your settings.'))return;
       on=v;side=null;$('power').className=v?'power on':'power';$('power').textContent=v?'Bot active — stop':'Start bot';$('power').setAttribute('aria-pressed',v);
       $('status').textContent=v?'Running':'Offline';$('statusWrap').className=v?'status active':'status';
     }
@@ -347,10 +475,16 @@
       b.onclick=()=>pick(m[0]);$('markets').append(b);
     });
     $('buy').onclick=()=>trade(1);$('sell').onclick=()=>trade(-1);$('power').onclick=()=>power(!on);$('strat').onchange=()=>side=null;
-    $('flat').onclick=()=>{open.slice().forEach(close);draw()};
+    $('flat').onclick=()=>{
+      if(api&&accountType==='real'&&!confirm('Close all open positions on your LIVE Deriv account?'))return;
+      if(api)closePositions();else open.slice().forEach(close);
+      draw();
+    };
+    $('accountType').onchange=()=>{$('liveWarning').hidden=$('accountType').value!=='real'};
+    $('conn').onclick=()=>api?unlink('Disconnected. Any existing Deriv positions remain open on your account.'):link();
     pick(sym);connectPublic();
     setInterval(()=>{
-      if(ws&&ws.readyState===1)return;
+      if(api||(ws&&ws.readyState===1))return;
       M.forEach(m=>{
         const a=data[m[0]],b=a[a.length-1]||fallbackBase[m[0]]||100;
         tick(m[0],b*(1+(Math.random()-.5)*.0008));
