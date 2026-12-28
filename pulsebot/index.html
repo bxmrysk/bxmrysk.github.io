@@ -221,8 +221,8 @@
             <div><small>Net</small><b id="dayNet">$0.00</b></div>
           </div>
           <p>PulseBot-recorded trades on this device; not a full broker statement.</p>
-          <button class="connect-btn" id="resetDay" type="button">Reset today’s stats</button>
-          <p>Resets displayed totals for this account mode only; daily loss protection is not reset.</p>
+          <button class="connect-btn" id="resetDay" type="button">Reset today’s totals + loss limit</button>
+          <p>Resets PulseBot’s local totals and loss lock for this account mode. It does not change your broker balance or statement.</p>
         </div>
         <div class="market-tools">
           <input class="market-search" id="marketSearch" type="search" placeholder="Search markets" aria-label="Search markets">
@@ -286,6 +286,8 @@
               <label class="wide" id="triggerField">Trigger price (optional)<input id="trigger" type="number" step="any" placeholder="e.g. 2350.00"></label>
             </div>
             <p class="hint">Safer defaults: $1 stake, one open position, three-tick confirmation, and a $10 daily net-loss limit. The limit includes open P/L and stops new trades; it cannot guarantee a maximum loss or close live contracts.</p>
+            <button class="connect-btn" id="resetDayQuick" type="button">Reset today + unlock bot</button>
+            <p class="hint">Resetting also clears this device’s loss-limit lock for the selected account mode. It will not close existing trades or reset broker records.</p>
             <p class="hint" id="botState">Scanning waits for a strategy signal. Higher tick confirmation can reduce noise but may miss entries.</p>
             <p class="hint" id="tradeStyleHint" hidden>Practice Rise / Fall uses an illustrative 85% payout estimate; actual Deriv payouts vary by contract and market.</p>
             <p class="hint" id="gridHint" hidden>The recording shows a size-doubling stop grid. PulseBot instead uses the same fixed stake at each level, at most three levels per side, and a maximum of three open positions. It requires Multiplier trade type. With Deriv connected it submits market orders at live price levels—not resting MT5 pending orders. Grid systems can still lose money.</p>
@@ -454,12 +456,14 @@
       return true;
     }
     function resetDayResults(){
-      if(!confirm(`Reset today’s displayed results for ${getMode()} mode? This does not reset daily loss protection.`))return;
+      if(!confirm(`Reset today’s PulseBot totals and loss-limit lock for ${getMode()} mode? This local reset can allow more trading after a loss. It does not change broker records or close open positions.`))return;
       rollDaily();
       dailyStats[getMode()]=emptyResults();
+      dailyStats.risk[getMode()]={net:0,locked:false};
       saveDaily();
       draw();
-      say('Today’s displayed results were reset. Daily loss protection remains in effect.');
+      if(lossLimitHit()){enforceLossLimit();say('Totals reset, but current open-position losses still meet the daily limit. Check or close those positions.');}
+      else say('Today’s PulseBot totals and local loss lock were reset for '+getMode()+'.');
     }
     function recordResult(value){
       rollDaily();
@@ -909,7 +913,7 @@
       if(api)closePositions();else open.slice().forEach(close);
       draw();
     };
-    $('resetDay').onclick=resetDayResults;
+    $('resetDay').onclick=resetDayResults;$('resetDayQuick').onclick=resetDayResults;
     $('accountType').onchange=()=>{$('liveWarning').hidden=$('accountType').value!=='real'};
     $('marketSearch').oninput=filterMarkets;
     $('confirmTicks').onchange=()=>{candidate=0;candidateTicks=0;};
