@@ -3,42 +3,63 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="PulseBot practice trading with strategy-based entries, configurable tick triggers, and optional Deriv account connections.">
+  <meta name="description" content="PulseBot galaxy-themed trading terminal with multiple practice markets, strategy signals, price triggers, and secure Deriv account connections.">
   <title>PulseBot — Practice Trading</title>
   <style>
     :root {
       color-scheme: dark;
-      --bg: #090c14;
-      --panel: #111521;
-      --panel-2: #161b29;
-      --line: #252a38;
-      --text: #f4f6fb;
-      --muted: #929bad;
-      --green: #27d69d;
-      --red: #ff6678;
-      --purple: #8878ff;
+      --bg: #070817;
+      --panel: rgba(15, 17, 43, .86);
+      --panel-2: rgba(29, 31, 69, .72);
+      --line: rgba(144, 132, 255, .18);
+      --text: #f3f1ff;
+      --muted: #a4a2c6;
+      --green: #59f2cb;
+      --red: #ff759e;
+      --purple: #a88bff;
+      --blue: #66c7ff;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       min-height: 100vh;
       background:
-        radial-gradient(800px 400px at 50% -180px, rgba(108,95,230,.16), transparent 70%),
+        radial-gradient(ellipse at 18% 0%, rgba(116, 72, 255, .26), transparent 36%),
+        radial-gradient(ellipse at 88% 18%, rgba(43, 111, 209, .17), transparent 32%),
+        radial-gradient(ellipse at 48% 100%, rgba(104, 49, 171, .18), transparent 38%),
         var(--bg);
+      background-attachment: fixed;
       color: var(--text);
       font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: .48;
+      background-image:
+        radial-gradient(1px 1px at 7% 18%, #dcd5ff 98%, transparent),
+        radial-gradient(1px 1px at 24% 72%, #93caff 98%, transparent),
+        radial-gradient(1px 1px at 43% 26%, #fff 98%, transparent),
+        radial-gradient(1.5px 1.5px at 68% 12%, #d3baff 98%, transparent),
+        radial-gradient(1px 1px at 82% 55%, #c4eeff 98%, transparent),
+        radial-gradient(1px 1px at 93% 84%, #fff 98%, transparent),
+        radial-gradient(1px 1px at 52% 91%, #bda9ff 98%, transparent);
+      background-size: 390px 420px;
+    }
     button, input, select { font: inherit; }
     button { cursor: pointer; }
-    .shell { max-width: 1180px; margin: auto; padding: 22px 24px 40px; }
-    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .shell { position: relative; z-index: 1; max-width: 1440px; margin: auto; padding: 22px 24px 40px; }
+    header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px; background: rgba(12, 14, 35, .76); backdrop-filter: blur(18px); box-shadow: 0 12px 50px #01020a80; }
     .brand { display: flex; align-items: center; gap: 10px; }
-    .brand-mark { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: linear-gradient(135deg, var(--purple), #604ad7); box-shadow: 0 8px 22px rgba(136,120,255,.22); }
+    .brand-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: linear-gradient(135deg, #c59aff, #5969ff 60%, #31c9ee); box-shadow: 0 0 26px rgba(136,120,255,.48); }
     .brand-mark svg { width: 18px; }
     h1 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
     .mode { color: var(--muted); font-size: 12px; }
-    .layout { display: grid; grid-template-columns: 210px minmax(0, 1fr) 270px; gap: 12px; align-items: start; }
-    .panel { background: rgba(17,21,33,.96); border: 1px solid var(--line); border-radius: 14px; }
+    .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; backdrop-filter: blur(18px); box-shadow: 0 14px 42px rgba(0,0,0,.24), inset 0 1px 0 rgba(204,199,255,.05); }
     .side { padding: 12px; }
     .balance { padding: 14px 12px 16px; border-bottom: 1px solid var(--line); }
     .eyebrow { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
@@ -47,11 +68,25 @@
     .mini-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
     .mini-stat { padding: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
     .mini-stat b { display: block; margin-top: 2px; font-size: 13px; }
-    .markets { display: grid; gap: 4px; padding-top: 8px; max-height: 520px; overflow: auto; }
+    .daily-card { padding: 12px 8px 4px; }
+    .daily-title { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+    .daily-title b { font-size: 12px; }
+    .daily-title span, .daily-card p { color: var(--muted); font-size: 9px; }
+    .daily-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
+    .daily-stats > div { min-width: 0; padding: 7px 5px; border: 1px solid var(--line); border-radius: 8px; background: rgba(15,17,43,.62); }
+    .daily-stats small { display: block; color: var(--muted); font-size: 9px; }
+    .daily-stats b { display: block; margin-top: 3px; overflow: hidden; font-size: 11px; text-overflow: ellipsis; }
+    .daily-card p { margin: 7px 0 0; line-height: 1.4; }
+    .market-tools { padding-top: 10px; }
+    .market-search { height: 34px; }
+    .market-filters { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 2px; }
+    .filter-chip { border: 1px solid transparent; border-radius: 20px; padding: 5px 8px; background: transparent; color: var(--muted); font-size: 9px; }
+    .filter-chip.active { background: rgba(143,111,255,.18); border-color: rgba(165,139,255,.36); color: #e2d7ff; }
+    .markets { display: grid; gap: 4px; padding-top: 6px; max-height: 580px; overflow: auto; }
     .market { width: 100%; height: 58px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--text); display: grid; grid-template-columns: 34px 1fr auto; align-items: center; text-align: left; padding: 7px 8px; }
-    .market:hover { background: #171c2a; }
-    .market.sel { background: #1d2234; border-color: #3a4262; }
-    .coin { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #242b3d; color: #bec6d9; font-size: 11px; font-weight: 800; }
+    .market:hover { background: rgba(137,113,255,.12); }
+    .market.sel { background: linear-gradient(100deg, rgba(134,94,255,.22), rgba(61,156,255,.10)); border-color: rgba(165,139,255,.46); box-shadow: inset 0 0 20px rgba(133,103,255,.08); }
+    .coin { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(145deg, rgba(153,123,255,.2), rgba(65,111,207,.14)); border: 1px solid rgba(175,160,255,.14); color: #d6cbff; font-size: 10px; font-weight: 800; }
     .market-name { min-width: 0; }
     .market-name b { display: block; font-size: 12px; }
     .market-name small { color: var(--muted); font-size: 10px; }
@@ -65,13 +100,15 @@
     .quote { text-align: right; }
     .quote b { display: block; font-size: 22px; letter-spacing: -.02em; }
     .quote small { color: var(--green); }
-    .chart-wrap { height: 310px; position: relative; padding: 12px 12px 8px 12px; }
+    .chart-wrap { height: 350px; position: relative; padding: 12px 12px 8px 12px; }
     canvas { width: 100%; height: 100%; display: block; }
+    .chart-mode { position: absolute; left: 18px; top: 12px; z-index: 1; display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; }
+    .chart-mode select { width: 102px; height: 28px; margin: 0; padding: 0 7px; font-size: 10px; }
     .chart-labels { position: absolute; right: 20px; top: 20px; color: var(--muted); font-size: 10px; }
     .trade-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px 18px 18px; border-top: 1px solid var(--line); }
     .trade { height: 54px; border: 0; border-radius: 9px; color: #071311; font-size: 14px; font-weight: 800; }
-    .trade.buy { background: var(--green); }
-    .trade.sell { background: var(--red); }
+    .trade.buy { background: linear-gradient(135deg,#5cf4c6,#3cc4d3); box-shadow: 0 5px 20px rgba(74,236,206,.16); }
+    .trade.sell { background: linear-gradient(135deg,#ff7caa,#ef6580); box-shadow: 0 5px 20px rgba(255,103,150,.14); }
     .trade span { display: block; font-size: 10px; font-weight: 650; opacity: .65; }
     .right { overflow: hidden; }
     .bot-head, .positions-head { display: flex; align-items: center; justify-content: space-between; padding: 13px 14px; border-bottom: 1px solid var(--line); }
@@ -81,12 +118,21 @@
     .status.active { color: var(--green); }
     .status.active .status-dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
     .bot-body { padding: 12px 14px; }
-    .power { width: 100%; height: 42px; border: 0; border-radius: 8px; background: var(--purple); color: white; font-weight: 800; }
+    .power { width: 100%; height: 42px; border: 0; border-radius: 9px; background: linear-gradient(110deg,#936cff,#6f83ff); color: white; font-weight: 800; box-shadow: 0 7px 20px rgba(119,103,255,.24); }
     .power.on { background: var(--green); color: #071311; }
     .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 12px; }
+    .setting-row { display: flex; gap: 5px; align-items: center; margin-top: 5px; }
+    .setting-row input { min-width: 0; flex: 1; margin-top: 0; }
+    .quick-options { position: relative; flex: 0 0 auto; }
+    .quick-options summary { display: grid; place-items: center; min-width: 58px; height: 38px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: #d7ceff; cursor: pointer; font-size: 9px; list-style: none; }
+    .quick-options summary::-webkit-details-marker { display: none; }
+    .quick-options[open] summary { border-color: rgba(165,139,255,.55); }
+    .quick-options-list { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20; display: grid; gap: 3px; width: 124px; max-height: 220px; overflow: auto; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: #13142f; box-shadow: 0 12px 30px #03040dcc; }
+    .quick-option { min-height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; padding: 5px 8px; font-size: 10px; }
+    .quick-option:hover, .quick-option:focus-visible { background: rgba(143,111,255,.2); outline: none; }
     .hint { margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
     label { color: var(--muted); font-size: 10px; }
-    input, select { width: 100%; height: 38px; margin-top: 5px; border: 1px solid var(--line); border-radius: 7px; background: #0d111c; color: var(--text); padding: 0 9px; outline: none; }
+    input, select { width: 100%; height: 38px; margin-top: 5px; border: 1px solid var(--line); border-radius: 8px; background: rgba(8,9,27,.88); color: var(--text); padding: 0 9px; outline: none; }
     input:focus, select:focus { border-color: #62698a; }
     .wide { grid-column: 1 / -1; }
     .positions { margin-top: 12px; }
@@ -100,15 +146,27 @@
     .connect { margin-top: 12px; padding: 12px 14px 14px; }
     .connect h3 { margin: 0 0 8px; font-size: 12px; }
     .connect p { margin: 0 0 9px; color: var(--muted); font-size: 10px; }
+    .connect a { color: #bca9ff; font-size: 10px; text-decoration: none; }
+    .connect a:hover { color: #e4d8ff; text-decoration: underline; }
     .connect-row { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
     .connect-row input, .connect-row select { height: 34px; }
     .connect-btn { height: 34px; margin-top: 10px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel-2); color: var(--text); }
     #liveWarning:not([hidden]) { color: #ffcc78; }
+    .mt5-guide { margin-top: 12px; padding: 0; overflow: hidden; }
+    .mt5-guide summary { cursor: pointer; list-style: none; padding: 13px 14px; color: #dcd5ff; font-size: 12px; font-weight: 700; }
+    .mt5-guide summary::-webkit-details-marker { display: none; }
+    .mt5-guide summary::after { content: "+"; float: right; color: var(--purple); }
+    .mt5-guide[open] summary::after { content: "−"; }
+    .guide-content { padding: 0 14px 14px; color: var(--muted); font-size: 10px; }
+    .guide-content p { margin: 0 0 8px; }
+    .guide-content ol { margin: 0 0 10px; padding-left: 18px; }
+    .guide-content li { padding: 3px 0; }
     #note { min-height: 16px; color: var(--muted); font-size: 10px; margin: 8px 18px 0; }
     @media (max-width: 900px) {
       .layout { grid-template-columns: 175px minmax(0,1fr); }
       .right { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
       .positions { margin-top: 0; border-left: 1px solid var(--line); }
+      .mt5-guide { grid-column: 1 / -1; }
     }
     @media (max-width: 650px) {
       .shell { padding: 12px; }
@@ -118,15 +176,18 @@
       .side { margin-bottom: 10px; }
       .balance { display: grid; grid-template-columns: 1fr 1fr; align-items: end; }
       .mini-stats { margin: 0; }
-      .markets { grid-template-columns: repeat(4, 140px); overflow-x: auto; }
-      .market { grid-template-columns: 28px 1fr; }
+      .markets { grid-template-columns: repeat(2,minmax(0,1fr)); max-height: 340px; overflow-x: hidden; overflow-y: auto; }
+      .market { min-width: 0; height: 54px; grid-template-columns: 28px minmax(0,1fr); }
+      .market-name b, .market-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .market-change { display: none; }
       .chart-wrap { height: 250px; }
+      .chart-labels { max-width: 48%; text-align: right; }
       .right { display: block; margin-top: 10px; }
       .positions { border-left: 0; border-top: 1px solid var(--line); }
       .connect-row { grid-template-columns: 1fr 1fr; }
       .connect-row label:last-child { grid-column: 1 / -1; }
       .connect-btn { width: 100%; }
+      .mt5-guide { margin-top: 10px; }
     }
   </style>
 </head>
@@ -152,6 +213,19 @@
             <div class="mini-stat"><div class="eyebrow">Win rate</div><b id="wr">–</b></div>
           </div>
         </div>
+        <div class="daily-card">
+          <div class="daily-title"><b>Today</b><span>Realized · local day</span></div>
+          <div class="daily-stats">
+            <div><small>Won</small><b class="green" id="dayWin">$0.00</b></div>
+            <div><small>Lost</small><b class="red" id="dayLoss">$0.00</b></div>
+            <div><small>Net</small><b id="dayNet">$0.00</b></div>
+          </div>
+          <p>PulseBot-recorded trades on this device; not a full broker statement.</p>
+        </div>
+        <div class="market-tools">
+          <input class="market-search" id="marketSearch" type="search" placeholder="Search markets" aria-label="Search markets">
+          <div class="market-filters" id="marketFilters" aria-label="Filter markets"></div>
+        </div>
         <div id="markets" class="markets" aria-label="Markets"></div>
       </aside>
 
@@ -165,6 +239,9 @@
         </div>
         <div class="chart-wrap">
           <canvas id="chart" width="600" height="300" aria-label="Price chart"></canvas>
+          <label class="chart-mode">Chart
+            <select id="chartType" aria-label="Chart style"><option value="line">Line</option><option value="candles">Candles</option></select>
+          </label>
           <div class="chart-labels" id="feedLabel">20 tick MA · simulated practice feed</div>
         </div>
         <div id="note" role="status"></div>
@@ -181,16 +258,32 @@
             <button class="power" id="power" aria-pressed="false">Start bot</button>
             <div class="fields">
               <label class="wide">Strategy
-                <select id="strat"><option value="trend">Trend follow</option><option value="rsi">RSI reversal</option></select>
+                <select id="strat">
+                  <option value="trend">Moving average trend</option>
+                  <option value="rsi">RSI reversal</option>
+                  <option value="momentum">Momentum pulse</option>
+                  <option value="macd">MACD crossover</option>
+                  <option value="breakout">20-tick breakout</option>
+                  <option value="mean">Bollinger mean reversion</option>
+                </select>
+              </label>
+              <label>Confirm signal (ticks)<input id="confirmTicks" type="number" value="1" min="1" max="10"></label>
+              <label><span id="lossLimitLabel">Daily loss limit (USD)</span><input id="lossLimit" type="number" value="25" min="0" step="1"></label>
+              <label class="wide">Trade type
+                <select id="tradeStyle"><option value="multiplier">Multiplier</option><option value="risefall">Rise / Fall</option></select>
               </label>
               <label><span id="stakeLabel">Stake (USD)</span><input id="stake" type="number" value="10" min="1"></label>
-              <label>Multiplier<input id="mult" type="number" value="100" min="1"></label>
-              <label>Take profit<input id="tp" type="number" value="8" min=".5"></label>
-              <label>Stop loss<input id="sl" type="number" value="8" min=".5"></label>
+              <label id="multField">Multiplier<input id="mult" type="number" value="100" min="1"></label>
+              <label id="durationField" hidden>Expiry (ticks)<input id="duration" type="number" value="5" min="1" max="1000"></label>
+              <label id="tpField"><span id="tpLabel">Take profit</span><input id="tp" type="number" value="8" min=".5"></label>
+              <label id="slField"><span id="slLabel">Stop loss</span><input id="sl" type="number" value="8" min=".5"></label>
               <label class="wide">Max open positions<input id="max" type="number" value="3" min="1" max="10"></label>
               <label class="wide">Trigger price (optional)<input id="trigger" type="number" step="any" placeholder="e.g. 2350.00"></label>
             </div>
-            <p class="hint">When the bot is on, crossing this price closes open positions for the selected market and opens one new trade using the current strategy signal.</p>
+            <p class="hint">Signals need consecutive tick confirmation. The daily loss limit stops new trades and the bot for this account mode. No strategy or risk control guarantees profit.</p>
+            <p class="hint" id="botState">Scanning waits for a strategy signal. One-tick confirmation is fastest; increasing it filters more noise.</p>
+            <p class="hint" id="tradeStyleHint" hidden>Practice Rise / Fall uses an illustrative 85% payout estimate; actual Deriv payouts vary by contract and market.</p>
+            <p class="hint">Set a price to refresh the selected market’s position when it crosses that level. The strategy chooses Buy or Sell. Try strategies in practice before using live mode.</p>
           </div>
         </section>
 
@@ -205,8 +298,8 @@
         </section>
 
         <section class="panel connect">
-          <h3>Deriv account</h3>
-          <p>Connect with a PAT app and account token. Live mode can place real-money orders.</p>
+          <h3>Connect a broker</h3>
+          <p>Deriv connects directly. MT5 requires the optional terminal bridge described below.</p>
           <div class="connect-row">
             <label>Account
               <select id="accountType"><option value="demo">Demo</option><option value="real">Live</option></select>
@@ -214,10 +307,26 @@
             <label>App ID<input id="app" autocomplete="off" placeholder="App ID"></label>
             <label>API token<input id="tok" type="password" autocomplete="off" placeholder="Token"></label>
           </div>
+          <p class="hint">Create a Deriv API token with <b>Read</b> and <b>Trade</b> permissions. The token is sent to Deriv only, kept in page memory, and cleared after connection. Never grant payments or withdrawal permissions.</p>
+          <p><a href="https://app.deriv.com/account/api-token" target="_blank" rel="noopener noreferrer">Open Deriv API token settings ↗</a></p>
           <p class="hint" id="liveWarning" hidden>Live account selected. Connecting exposes real funds to manual and automated orders. The bot starts only after a separate confirmation.</p>
           <button class="connect-btn" id="conn">Connect account</button>
           <div id="msg" style="color:var(--muted);font-size:10px;margin-top:8px"></div>
         </section>
+
+        <details class="panel mt5-guide">
+          <summary>MetaTrader 5 connection guide</summary>
+          <div class="guide-content">
+            <p>MT5 does not provide a safe direct browser login. PulseBot will never ask for your MT5 password.</p>
+            <ol>
+              <li>Install MT5 from your broker and sign in inside the official terminal.</li>
+              <li>Use a broker-approved Expert Advisor or local bridge that can communicate with MT5.</li>
+              <li>For remote access, run a secured relay you control with authenticated WSS. Do not expose the terminal or account credentials publicly.</li>
+              <li>Start with a demo account and read-only signals. Add order execution only after testing the bridge and its risk limits.</li>
+            </ol>
+            <span class="hint">MT5 execution is not enabled in this static website; it needs a separately deployed, trusted bridge service.</span>
+          </div>
+        </details>
       </aside>
     </div>
   </main>
@@ -226,24 +335,45 @@
     const $=id=>document.getElementById(id);
     const START=10000;
     const M=[
-      ['frxXAUUSD','Gold','XAU/USD','AU',100],
-      ['frxXAGUSD','Silver','XAG/USD','AG',50],
-      ['cryBTCUSD','Bitcoin','BTC/USD','₿',100],
-      ['cryETHUSD','Ethereum','ETH/USD','Ξ',100],
-      ['frxEURUSD','Euro','EUR/USD','EU',100],
-      ['frxGBPUSD','Pound','GBP/USD','GB',100],
-      ['frxUSDJPY','Yen','USD/JPY','JP',100],
-      ['R_10','Volatility 10','R_10','V10',400],
-      ['R_25','Volatility 25','R_25','V25',160],
-      ['R_50','Volatility 50','R_50','V50',80],
-      ['R_75','Volatility 75','R_75','V75',50],
-      ['R_100','Volatility 100','R_100','V100',40],
-      ['1HZ100V','Vol 100 (1s)','1HZ100V','1S',40],
-      ['BOOM1000','Boom 1000','Boom 1000','BO',100],
-      ['CRASH1000','Crash 1000','Crash 1000','CR',100]
+      ['frxXAUUSD','Gold','XAU/USD','AU',100,'Metals'],
+      ['frxXAGUSD','Silver','XAG/USD','AG',50,'Metals'],
+      ['frxEURUSD','Euro / US Dollar','EUR/USD','EU',100,'Forex'],
+      ['frxGBPUSD','Pound / US Dollar','GBP/USD','GB',100,'Forex'],
+      ['frxUSDJPY','US Dollar / Yen','USD/JPY','JP',100,'Forex'],
+      ['frxAUDUSD','Aussie / US Dollar','AUD/USD','AU',100,'Forex'],
+      ['frxUSDCAD','US Dollar / Canadian Dollar','USD/CAD','CA',100,'Forex'],
+      ['frxUSDCHF','US Dollar / Swiss Franc','USD/CHF','CH',100,'Forex'],
+      ['frxNZDUSD','Kiwi / US Dollar','NZD/USD','NZ',100,'Forex'],
+      ['frxEURGBP','Euro / Pound','EUR/GBP','EG',100,'Forex'],
+      ['frxEURJPY','Euro / Yen','EUR/JPY','EJ',100,'Forex'],
+      ['frxGBPJPY','Pound / Yen','GBP/JPY','GJ',100,'Forex'],
+      ['cryBTCUSD','Bitcoin','BTC/USD','₿',100,'Crypto'],
+      ['cryETHUSD','Ethereum','ETH/USD','Ξ',100,'Crypto'],
+      ['cryLTCUSD','Litecoin','LTC/USD','Ł',100,'Crypto'],
+      ['cryXRPUSD','XRP','XRP/USD','X',100,'Crypto'],
+      ['R_10','Volatility 10','R_10','V10',400,'Volatility'],
+      ['R_25','Volatility 25','R_25','V25',160,'Volatility'],
+      ['R_50','Volatility 50','R_50','V50',80,'Volatility'],
+      ['R_75','Volatility 75','R_75','V75',50,'Volatility'],
+      ['R_100','Volatility 100','R_100','V100',40,'Volatility'],
+      ['1HZ10V','Volatility 10 (1s)','1HZ10V','10s',400,'Volatility'],
+      ['1HZ25V','Volatility 25 (1s)','1HZ25V','25s',160,'Volatility'],
+      ['1HZ50V','Volatility 50 (1s)','1HZ50V','50s',80,'Volatility'],
+      ['1HZ75V','Volatility 75 (1s)','1HZ75V','75s',50,'Volatility'],
+      ['1HZ100V','Volatility 100 (1s)','1HZ100V','1s',40,'Volatility'],
+      ['BOOM500','Boom 500','Boom 500','BO',100,'Derived'],
+      ['BOOM1000','Boom 1000','Boom 1000','BO',100,'Derived'],
+      ['CRASH500','Crash 500','Crash 500','CR',100,'Derived'],
+      ['CRASH1000','Crash 1000','Crash 1000','CR',100,'Derived'],
+      ['JD10','Jump 10','JD10','J10',100,'Derived'],
+      ['JD25','Jump 25','JD25','J25',100,'Derived'],
+      ['JD50','Jump 50','JD50','J50',100,'Derived'],
+      ['JD75','Jump 75','JD75','J75',100,'Derived'],
+      ['JD100','Jump 100','JD100','J100',100,'Derived'],
+      ['stpRNG','Step Index','stpRNG','ST',750,'Derived']
     ];
     const data={}; M.forEach(m=>data[m[0]]=[]);
-    const fallbackBase={'frxXAUUSD':2328,'frxXAGUSD':29.4,'cryBTCUSD':97420,'cryETHUSD':3320,'frxEURUSD':1.042,'frxGBPUSD':1.255,'frxUSDJPY':157.2,'R_10':6124,'R_25':1432,'R_50':1002,'R_75':643,'R_100':842,'1HZ100V':8451,'BOOM1000':1542,'CRASH1000':962};
+    const fallbackBase={'frxXAUUSD':2328,'frxXAGUSD':29.4,'cryBTCUSD':97420,'cryETHUSD':3320,'cryLTCUSD':82,'cryXRPUSD':2.4,'frxEURUSD':1.042,'frxGBPUSD':1.255,'frxUSDJPY':157.2,'frxAUDUSD':.651,'frxUSDCAD':1.438,'frxUSDCHF':.882,'frxNZDUSD':.572,'frxEURGBP':.831,'frxEURJPY':163.8,'frxGBPJPY':197.4,'R_10':6124,'R_25':1432,'R_50':1002,'R_75':643,'R_100':842,'1HZ10V':3200,'1HZ25V':1430,'1HZ50V':1001,'1HZ75V':650,'1HZ100V':8451,'BOOM500':4200,'BOOM1000':1542,'CRASH500':1120,'CRASH1000':962,'JD10':1500,'JD25':2500,'JD50':5000,'JD75':7500,'JD100':10000,'stpRNG':150};
     M.forEach((m,index)=>{
       const base=fallbackBase[m[0]]||100;
       for(let i=0;i<64;i++){
@@ -252,55 +382,132 @@
         data[m[0]].push(base+wave+drift);
       }
     });
-    let sym='frxXAUUSD',bal=START,open=[],closed=[],on=false,side=null,ws,api=null,accountType=null,accountId=null,accountCurrency='USD',busy=false,pendingOrderSym=null,pendingOrderDir=null,money=0,ping,live={};
+    let sym='frxXAUUSD',bal=START,open=[],closed=[],on=false,side=null,candidate=0,candidateTicks=0,ws,api=null,accountType=null,accountId=null,accountCurrency='USD',busy=false,pendingOrderSym=null,pendingOrderDir=null,retryAfter=0,money=0,ping,live={},marketFilter='All';
     const closing=new Set();
     const liveSymbols=new Set();
+    const liveTickAt={};
+    const dailyKey='pulsebot-daily-v1';
+    const localDay=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+    const emptyResults=()=>({won:0,lost:0,trades:0});
+    const emptyDay=()=>({date:localDay(),practice:emptyResults(),demo:emptyResults(),real:emptyResults()});
+    let dailyStats=emptyDay();
+    try{
+      const saved=JSON.parse(localStorage.getItem(dailyKey)||'null');
+      const valid=result=>result&&Number.isFinite(result.won)&&result.won>=0&&Number.isFinite(result.lost)&&result.lost>=0&&Number.isInteger(result.trades)&&result.trades>=0;
+      if(saved&&saved.date===localDay()&&['practice','demo','real'].every(mode=>valid(saved[mode])))dailyStats=saved;
+    }catch(error){console.warn('PulseBot could not restore daily results from this browser.',error);}
     const meta=id=>M.find(m=>m[0]===id)||[id,id,id,id,100];
     const label=id=>meta(id)[1];
     const last=id=>data[id][data[id].length-1];
     const avg=(a,n)=>a.slice(-n).reduce((x,y)=>x+y,0)/Math.min(n,a.length);
-    const pnl=p=>Math.max(-p.stake,p.stake*p.mult*p.dir*(last(p.sym)/p.at-1));
+    const pnl=p=>{
+      const move=p.dir*(last(p.sym)/p.at-1);
+      if(p.style==='risefall')return move>0?p.stake*.85:move<0?-p.stake:0;
+      return Math.max(-p.stake,p.stake*p.mult*move);
+    };
     const say=t=>{$('note').textContent=t;$('msg').textContent=t};
     const send=o=>{
       if(!api||api.readyState!==1)return false;
-      api.send(JSON.stringify(o));
-      return true;
+      try{api.send(JSON.stringify(o));return true;}
+      catch(error){console.error('Deriv WebSocket send failed.',error);say('Deriv connection is not ready. Reconnect before trading.');return false;}
     };
     const count=()=>api?Object.keys(live).filter(id=>!closing.has(String(id))).length+(busy?1:0):open.length;
+    function lossLimitHit(){
+      rollDaily();
+      const limit=+$('lossLimit').value;
+      return limit>0&&dailyStats[getMode()].lost>=limit;
+    }
+    function getMode(){return accountType||'practice';}
+    function todayResults(){rollDaily();return dailyStats[getMode()];}
+    function rollDaily(){
+      if(dailyStats.date!==localDay())dailyStats=emptyDay();
+    }
+    function recordResult(value){
+      rollDaily();
+      const results=dailyStats[accountType||'practice'];
+      results.trades++;
+      if(value>0)results.won+=value;
+      if(value<0)results.lost+=Math.abs(value);
+      try{localStorage.setItem(dailyKey,JSON.stringify(dailyStats));}
+      catch(error){console.error('PulseBot could not save daily results in this browser.',error);say('Daily results are shown for this session but could not be saved in this browser.');}
+      if(lossLimitHit()){power(false);say('Daily loss limit reached. New trades are stopped.');}
+    }
 
     function trade(dir,automated=false){
-      if(api&&(!ws||ws.readyState!==1||!liveSymbols.has(sym)))return say('Live market prices are unavailable for this market. Orders are paused until fresh prices arrive.');
-      if(api&&accountType==='real'&&!automated&&!confirm('Place this order on your LIVE Deriv account with real funds?'))return;
-      if(busy)return say('Waiting for the current Deriv order response.');
-      if(count()>=+$('max').value)return say('Maximum open positions reached.');
-      if(!last(sym))return say('Waiting for a live price.');
+      if(lossLimitHit()){power(false);say('Daily loss limit reached. New trades are stopped.');return false;}
+      if(api&&(!ws||ws.readyState!==1||!liveSymbols.has(sym))){say('Live market prices are unavailable for this market. Orders are paused until fresh prices arrive.');return false;}
+      if(api&&Date.now()<retryAfter)return false;
+      if(api&&accountType==='real'&&!automated&&!confirm('Place this order on your LIVE Deriv account with real funds?'))return false;
+      if(busy){say('Waiting for the current Deriv order response.');return false;}
+      if(count()>=+$('max').value){say('Maximum open positions reached.');return false;}
+      if(!last(sym)){say('Waiting for a live price.');return false;}
       const stake=+$('stake').value,mult=+$('mult').value;
-      if(!(stake>0&&mult>0))return say('Enter a valid stake and multiplier.');
+      if(!(stake>0&&mult>0)){say('Enter a valid stake and multiplier.');return false;}
+      const style=$('tradeStyle').value,duration=Math.max(1,Math.min(1000,Math.floor(+$('duration').value)||5));
       say('');
-      if(api)order(dir); else open.push({sym,dir,stake,mult,at:last(sym)});
+      if(api){if(!order(dir,style,duration))return false;}
+      else open.push({sym,dir,stake,mult,at:last(sym),style,duration,remaining:duration});
       draw();
+      return true;
     }
-    function order(dir){
-      if(!api||api.readyState!==1)return say('Deriv is not connected.');
+    function order(dir,style,duration){
+      if(!api||api.readyState!==1){say('Deriv is not connected.');return false;}
       busy=true;
       pendingOrderSym=sym;pendingOrderDir=dir;
-      if(!send({proposal:1,amount:+$('stake').value,basis:'stake',currency:accountCurrency,contract_type:dir>0?'MULTUP':'MULTDOWN',multiplier:+$('mult').value,underlying_symbol:pendingOrderSym,limit_order:{take_profit:+$('tp').value,stop_loss:+$('sl').value}})){
-        busy=false;pendingOrderSym=null;pendingOrderDir=null;say('Could not send the order request to Deriv.');
+      const request={proposal:1,amount:+$('stake').value,basis:'stake',currency:accountCurrency,contract_type:style==='risefall'?(dir>0?'CALL':'PUT'):(dir>0?'MULTUP':'MULTDOWN'),underlying_symbol:pendingOrderSym};
+      if(style==='risefall'){request.duration=duration;request.duration_unit='t';}
+      else{request.multiplier=+$('mult').value;request.limit_order={take_profit:+$('tp').value,stop_loss:+$('sl').value};}
+      if(!send(request)){
+        busy=false;pendingOrderSym=null;pendingOrderDir=null;retryAfter=Date.now()+1500;say('Could not send the order request to Deriv.');
+        return false;
       }
+      return true;
     }
-    function close(p){
-      const v=pnl(p); bal+=v; closed.unshift({t:(p.dir>0?'Buy ':'Sell ')+label(p.sym),v});
+    function close(p,value=null){
+      const v=value===null?pnl(p):value;bal+=v;closed.unshift({t:(p.dir>0?'Buy ':'Sell ')+label(p.sym),v});
+      recordResult(v);
       open=open.filter(x=>x!==p);
     }
+    const ema=(values,period)=>{
+      if(values.length<period)return null;
+      const weight=2/(period+1);
+      return values.slice(1).reduce((value,point)=>value+(point-value)*weight,values[0]);
+    };
     function signal(a){
-      if($('strat').value==='trend')return Math.sign(avg(a,5)-avg(a,20));
-      let u=0,d=0;
-      for(let i=a.length-14;i<a.length;i++){const c=a[i]-a[i-1]; c>0?u+=c:d-=c}
-      const r=100*u/(u+d||1);
-      return r<30?1:r>70?-1:0;
+      if(a.length<30)return 0;
+      const strat=$('strat').value,price=a[a.length-1];
+      if(strat==='trend')return Math.sign(avg(a,5)-avg(a,20));
+      if(strat==='momentum'){
+        const change=price/a[a.length-11]-1;
+        return Math.abs(change)<.00015?0:Math.sign(change);
+      }
+      if(strat==='macd'){
+        const line=ema(a.slice(-40),12)-ema(a.slice(-40),26);
+        const values=[];
+        for(let i=26;i<=a.length;i++)values.push(ema(a.slice(Math.max(0,i-40),i),12)-ema(a.slice(Math.max(0,i-40),i),26));
+        if(values.length<10)return 0;
+        const macdSignal=ema(values,9);
+        return Math.sign(line-macdSignal);
+      }
+      if(strat==='breakout'){
+        const prior=a.slice(-21,-1);
+        if(price>Math.max(...prior))return 1;
+        if(price<Math.min(...prior))return -1;
+        return 0;
+      }
+      if(strat==='mean'){
+        const recent=a.slice(-20),middle=avg(recent,20);
+        const deviation=Math.sqrt(recent.reduce((sum,value)=>sum+(value-middle)**2,0)/recent.length);
+        return price<middle-2*deviation?1:price>middle+2*deviation?-1:0;
+      }
+      let up=0,down=0;
+      for(let i=a.length-14;i<a.length;i++){const change=a[i]-a[i-1];change>0?up+=change:down-=change}
+      const rsi=100*up/(up+down||1);
+      return rsi<30?1:rsi>70?-1:0;
     }
     function draw(){
-      const rows=api?Object.values(live):open.map(p=>({t:(p.dir>0?'Buy ':'Sell ')+label(p.sym),v:pnl(p)}));
+      rollDaily();
+      const rows=api?Object.values(live):open.map(p=>({t:`${p.dir>0?'Buy':'Sell'} ${label(p.sym)}${p.style==='risefall'?' · '+p.remaining+' ticks':''}`,v:pnl(p)}));
       const total=rows.reduce((a,p)=>a+p.v,0);
       const unit=api?accountCurrency:'$';
       const balance=(api?money:bal).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -309,12 +516,19 @@
       $('pl').className=total>=0?'green':'red';
       $('n').textContent=closed.length+' '+(closed.length===1?'trade':'trades');
       $('wr').textContent=closed.length?Math.round(closed.filter(c=>c.v>0).length/closed.length*100)+'%':'–';
+      const today=todayResults(),dailyNet=today.won-today.lost;
+      const moneyLabel=value=>(api?accountCurrency+' ':'$')+Math.abs(value).toFixed(2);
+      $('dayWin').textContent=moneyLabel(today.won);
+      $('dayLoss').textContent=moneyLabel(today.lost);
+      $('dayNet').textContent=(dailyNet<0?'-':'+')+moneyLabel(dailyNet);
+      $('dayNet').className=dailyNet<0?'red':'green';
+      document.querySelector('.daily-title span').textContent=`${today.trades} closed · ${getMode()} · local day`;
       $('pos').innerHTML=rows.length?rows.map(p=>`<div class="position"><span>${p.t}</span><b class="pnl ${p.v>=0?'green':'red'}">${p.v>=0?'+':'-'}${unit}${Math.abs(p.v).toFixed(2)}</b></div>`).join(''):'<div class="empty">No open positions</div>';
       $('hist').innerHTML=closed.length?closed.slice(0,8).map(c=>`<div class="history-row"><span>${c.t}</span><b class="${c.v>=0?'green':'red'}">${c.v>=0?'+':'-'}${unit}${Math.abs(c.v).toFixed(2)}</b></div>`).join(''):'<div class="empty">No trades yet</div>';
 
       const m=meta(sym),a=data[sym];
       $('title').textContent=m[1]; $('ticker').textContent=m[2]; $('instrumentCoin').textContent=m[3];
-      $('feedLabel').textContent='20 tick MA · '+(liveSymbols.has(sym)?'live market prices':'simulated practice feed');
+      $('feedLabel').textContent=($('chartType').value==='candles'?'4 tick candles · ':'20 tick MA · ')+(liveSymbols.has(sym)?'live market prices':'simulated practice feed');
       $('price').textContent=a.length?last(sym).toLocaleString(undefined,{maximumFractionDigits:5}):'Waiting…';
       if(a.length){
         const d=(last(sym)/a[0]-1)*100;
@@ -323,15 +537,38 @@
       }
       const g=$('chart').getContext('2d'); g.clearRect(0,0,600,300);
       if(a.length<2)return;
-      const lo=Math.min(...a),hi=Math.max(...a);
-      const x=i=>i*600/(a.length-1), y=v=>285-(v-lo)/(hi-lo||1)*265;
-      g.beginPath();
-      a.forEach((v,i)=>i?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v)));
-      g.lineTo(600,300);g.lineTo(0,300);g.closePath();
-      const grad=g.createLinearGradient(0,0,0,300);grad.addColorStop(0,'rgba(39,214,157,.20)');grad.addColorStop(1,'rgba(39,214,157,0)');
-      g.fillStyle=grad;g.fill();
-      g.beginPath();a.forEach((v,i)=>i?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v)));g.strokeStyle='#27d69d';g.lineWidth=2.5;g.stroke();
-      g.beginPath();a.map((_,i)=>avg(a.slice(0,i+1),20)).forEach((v,i)=>i?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v)));g.strokeStyle='#8878ff';g.lineWidth=1.5;g.stroke();
+      const candleStep=4,candles=[];
+      for(let i=0;i<a.length;i+=candleStep){
+        const group=a.slice(i,i+candleStep);
+        candles.push({open:group[0],close:group[group.length-1],high:Math.max(...group),low:Math.min(...group)});
+      }
+      const lo=$('chartType').value==='candles'?Math.min(...candles.map(c=>c.low)):Math.min(...a);
+      const hi=$('chartType').value==='candles'?Math.max(...candles.map(c=>c.high)):Math.max(...a);
+      const y=v=>285-(v-lo)/(hi-lo||1)*265;
+      g.strokeStyle='rgba(153,154,199,.12)';g.lineWidth=1;
+      for(let i=0;i<5;i++){const gy=28+i*62;g.beginPath();g.moveTo(0,gy);g.lineTo(600,gy);g.stroke();}
+      if($('chartType').value==='candles'){
+        const spacing=600/candles.length,bodyWidth=Math.max(3,Math.min(14,spacing*.56));
+        candles.forEach((c,i)=>{
+          const x=(i+.5)*spacing,up=c.close>=c.open,color=up?'#59f2cb':'#ff759e';
+          g.strokeStyle=color;g.fillStyle=color;g.lineWidth=1.5;g.beginPath();g.moveTo(x,y(c.high));g.lineTo(x,y(c.low));g.stroke();
+          const top=y(Math.max(c.open,c.close)),height=Math.max(2,Math.abs(y(c.open)-y(c.close)));
+          g.fillRect(x-bodyWidth/2,top,bodyWidth,height);
+        });
+      }else{
+        const x=i=>i*600/(a.length-1);
+        g.beginPath();a.forEach((v,i)=>i?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v)));
+        g.lineTo(600,300);g.lineTo(0,300);g.closePath();
+        const grad=g.createLinearGradient(0,0,0,300);grad.addColorStop(0,'rgba(39,214,157,.20)');grad.addColorStop(1,'rgba(39,214,157,0)');
+        g.fillStyle=grad;g.fill();
+        g.beginPath();a.forEach((v,i)=>i?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v)));g.strokeStyle='#59f2cb';g.lineWidth=2.5;g.stroke();
+      }
+      const movingAverage=a.map((_,i)=>avg(a.slice(0,i+1),20)),xAverage=i=>i*600/(movingAverage.length-1);
+      g.beginPath();movingAverage.forEach((v,i)=>i?g.lineTo(xAverage(i),y(v)):g.moveTo(xAverage(i),y(v)));g.strokeStyle='#a88bff';g.lineWidth=1.5;g.stroke();
+      const trigger=+$('trigger').value;
+      if(Number.isFinite(trigger)&&trigger>lo&&trigger<hi){
+        const ty=y(trigger);g.save();g.setLineDash([6,5]);g.strokeStyle='#ffc86b';g.lineWidth=1;g.beginPath();g.moveTo(0,ty);g.lineTo(600,ty);g.stroke();g.restore();
+      }
     }
     function chip(id){
       const el=$('c-'+id),a=data[id]; if(!el||!a.length)return;
@@ -340,25 +577,45 @@
     }
     function tick(id,q){
       const a=data[id],previous=last(id);
+      const needsDraw=id===sym||open.some(p=>p.sym===id)||Object.values(live).some(p=>p.sym===id);
       a.push(q);if(a.length>120)a.shift();chip(id);
-      open.filter(p=>p.sym===id).forEach(p=>{const v=pnl(p);if(v>=+$('tp').value||v<=-+$('sl').value)close(p)});
       const trigger=+$('trigger').value;
       const hit=on&&id===sym&&Number.isFinite(trigger)&&trigger>0&&previous!==undefined&&
         ((previous<trigger&&q>=trigger)||(previous>trigger&&q<=trigger));
+      open.filter(p=>p.sym===id).slice().forEach(p=>{
+        if(p.style==='risefall'){
+          p.remaining--;
+          if(p.remaining<=0)close(p,p.dir*(q-p.at)>0?p.stake*.85:-p.stake);
+          return;
+        }
+        const value=pnl(p);
+        if(value>=+$('tp').value||value<=-+$('sl').value)close(p);
+      });
       if(hit){
         open.filter(p=>p.sym===id).slice().forEach(close);
         if(api)closePositions(id);
         const action=signal(a);
-        side=action;
-        if(action&&!busy&&count()<+$('max').value)trade(action,true);
-        say(action?'Trigger hit — position refreshed using the current strategy.':'Trigger hit — positions closed; waiting for a strategy signal.');
+        candidate=0;candidateTicks=0;
+        if(action&&!busy&&count()<+$('max').value&&trade(action,true))side=action;
+        say(lossLimitHit()?'Daily loss limit reached. New trades are stopped.':action?'Trigger hit — position refreshed using the current strategy.':'Trigger hit — positions closed; waiting for a strategy signal.');
       }
       if(id===sym&&a.length>=20){
         const s=signal(a);
-        if(!hit&&on&&s&&s!==side&&!busy&&count()<+$('max').value)trade(s,true);
-        side=$('strat').value==='rsi'?s:(s||side);
+        if(s&&s===candidate)candidateTicks++;
+        else{candidate=s;candidateTicks=s?1:0;}
+        const required=Math.max(1,Math.min(10,Math.floor(+$('confirmTicks').value)||1));
+        if(on){
+          $('botState').textContent=s
+            ?`Watching ${s>0?'Buy':'Sell'} · ${Math.min(candidateTicks,required)}/${required} confirming tick${required===1?'':'s'}`
+            :'Scanning · this strategy has no entry signal yet';
+        }
+        if(!hit&&on&&s&&s!==side&&candidateTicks>=required&&!busy&&count()<+$('max').value){
+          if(trade(s,true)){side=s;$('botState').textContent=`${s>0?'Buy':'Sell'} signal sent · watching for the next setup`;}
+        }else if(!hit&&on&&count()>=+$('max').value){
+          $('botState').textContent='Position limit reached · close a position or raise the limit';
+        }
       }
-      draw();
+      if(needsDraw)draw();
     }
     function connectPublic(){
       try{ws=new WebSocket('wss://api.derivws.com/trading/v1/options/ws/public')}catch(e){$('price').textContent='Unavailable'}
@@ -367,8 +624,8 @@
         const m=JSON.parse(e.data),id=m.echo_req&&(m.echo_req.ticks_history||m.echo_req.ticks);
         if(!data[id])return;
         if(m.error){say(m.error.message);return}
-        if(m.history){data[id]=m.history.prices.map(Number);liveSymbols.add(id);chip(id);draw()}
-        else if(m.tick){liveSymbols.add(id);tick(id,+m.tick.quote)}
+        if(m.history){data[id]=m.history.prices.map(Number);liveSymbols.add(id);liveTickAt[id]=Date.now();chip(id);draw()}
+        else if(m.tick){liveSymbols.add(id);liveTickAt[id]=Date.now();tick(id,+m.tick.quote)}
       };
       ws.onclose=()=>{liveSymbols.clear();draw();if(api)say('Market data disconnected. Orders are paused until prices resume.');setTimeout(connectPublic,3000)};
     }
@@ -384,7 +641,9 @@
     function onApi(e){
       const m=JSON.parse(e.data);
       if(m.error){
-        if(m.echo_req&&(m.echo_req.proposal||m.echo_req.buy)){busy=false;pendingOrderSym=null;pendingOrderDir=null;}
+        if(m.echo_req&&(m.echo_req.proposal||m.echo_req.buy)){
+          busy=false;pendingOrderSym=null;pendingOrderDir=null;side=null;candidate=0;candidateTicks=0;retryAfter=Date.now()+1500;
+        }
         if(m.echo_req&&m.echo_req.sell)closing.delete(String(m.echo_req.sell));
         say(m.error.message);draw();return;
       }
@@ -400,7 +659,7 @@
       if(m.msg_type==='buy'){
         busy=false;
         const symbol=m.buy.underlying||m.buy.symbol||pendingOrderSym||sym;
-        const direction=pendingOrderDir||(m.buy.contract_type==='MULTUP'?1:-1);
+        const direction=pendingOrderDir||(['MULTUP','CALL'].includes(m.buy.contract_type)?1:-1);
         pendingOrderSym=null;pendingOrderDir=null;
         live[m.buy.contract_id]={t:`${direction>0?'Buy':'Sell'} ${label(symbol)} #${m.buy.contract_id}`,v:0,sym:symbol,dir:direction};
         watch(m.buy.contract_id);
@@ -408,19 +667,20 @@
       const c=m.proposal_open_contract;
       if(c&&c.contract_id){
         const id=String(c.contract_id);
-        const t=`${c.contract_type==='MULTUP'?'Buy':'Sell'} ${label(c.underlying||c.underlying_symbol||sym)} #${id}`;
+        const t=`${['MULTUP','CALL'].includes(c.contract_type)?'Buy':'Sell'} ${label(c.underlying||c.underlying_symbol||sym)} #${id}`;
         if(c.is_sold){
-          if(live[id])closed.unshift({t,v:+c.profit||0});
+          if(live[id]){const value=+c.profit||0;closed.unshift({t,v:value});recordResult(value);}
           delete live[id];closing.delete(id);
-        }else live[id]={t,v:+c.profit||0,sym:c.underlying||c.underlying_symbol||live[id]?.sym,dir:c.contract_type==='MULTUP'?1:-1};
+        }else live[id]={t,v:+c.profit||0,sym:c.underlying||c.underlying_symbol||live[id]?.sym,dir:['MULTUP','CALL'].includes(c.contract_type)?1:-1};
       }
       draw();
     }
     function unlink(message){
       clearInterval(ping);
       if(api){api.onclose=null;api.close();}
-      api=null;accountId=null;accountType=null;live={};closing.clear();busy=false;pendingOrderSym=null;pendingOrderDir=null;closed=[];power(false);
+      api=null;accountId=null;accountType=null;live={};closing.clear();busy=false;pendingOrderSym=null;pendingOrderDir=null;retryAfter=0;closed=[];power(false);
       accountCurrency='USD';$('stakeLabel').textContent='Stake (USD)';
+      $('lossLimitLabel').textContent='Daily loss limit (USD)';$('tpLabel').textContent='Take profit (USD)';$('slLabel').textContent='Stop loss (USD)';
       $('conn').disabled=false;$('accountType').disabled=false;$('conn').textContent='Connect account';$('mode').textContent='Practice mode · Virtual funds';
       say(message);draw();
     }
@@ -445,7 +705,10 @@
         const expected=requestedType==='real'?'/ws/real':'/ws/demo';
         if(typeof url!=='string'||!url.includes(expected))throw Error('Deriv did not return the expected '+requestedType+' account connection. Connection stopped.');
         api=new WebSocket(url);accountType=requestedType;accountId=account.account_id;accountCurrency=account.currency||'USD';
-        $('stakeLabel').textContent='Stake ('+accountCurrency+')';api.onmessage=onApi;
+        $('stakeLabel').textContent='Stake ('+accountCurrency+')';
+        $('lossLimitLabel').textContent='Daily loss limit ('+accountCurrency+')';
+        $('tpLabel').textContent='Take profit ('+accountCurrency+')';$('slLabel').textContent='Stop loss ('+accountCurrency+')';
+        api.onmessage=onApi;
         api.onclose=()=>unlink('Deriv disconnected. Check any open positions on Deriv before reconnecting.');
         api.onerror=()=>unlink('Deriv connection failed. Check your account and try again.');
         api.onopen=()=>{
@@ -462,35 +725,131 @@
       }
     }
     function power(v){
+      if(v&&lossLimitHit())return say('Daily loss limit reached. New trades are stopped.');
       if(v&&api&&(!ws||ws.readyState!==1||!liveSymbols.has(sym)))return say('The bot needs fresh market prices for this symbol before it can trade.');
       if(v&&api&&accountType==='real'&&!confirm('Start automated trading on your LIVE Deriv account? The bot will send real-money orders using your settings.'))return;
-      on=v;side=null;$('power').className=v?'power on':'power';$('power').textContent=v?'Bot active — stop':'Start bot';$('power').setAttribute('aria-pressed',v);
+      on=v;side=null;candidate=0;candidateTicks=0;$('botState').textContent=v?'Scanning for the selected strategy’s next setup.':'Bot stopped.';$('power').className=v?'power on':'power';$('power').textContent=v?'Bot active — stop':'Start bot';$('power').setAttribute('aria-pressed',v);
       $('status').textContent=v?'Running':'Offline';$('statusWrap').className=v?'status active':'status';
     }
-    function pick(id){
-      sym=id;side=null;$('mult').value=meta(id)[4];M.forEach(m=>$('c-'+m[0]).className=m[0]===id?'market sel':'market');draw();
+    function syncTradeStyle(){
+      const riseFall=$('tradeStyle').value==='risefall';
+      $('multField').hidden=riseFall;
+      $('tpField').hidden=riseFall;
+      $('slField').hidden=riseFall;
+      $('durationField').hidden=!riseFall;
+      $('tradeStyleHint').hidden=!riseFall;
+      $('mult').disabled=riseFall;
+      $('tp').disabled=riseFall;
+      $('sl').disabled=riseFall;
     }
+    function addQuickOptions(){
+      const presets={
+        confirmTicks:[['1 tick','1'],['2 ticks','2'],['3 ticks','3'],['5 ticks','5'],['10 ticks','10']],
+        lossLimit:[['Off','0'],['10','10'],['25','25'],['50','50'],['100','100'],['250','250'],['500','500']],
+        stake:[['1','1'],['5','5'],['10','10'],['25','25'],['50','50'],['100','100'],['250','250']],
+        mult:[['10×','10'],['25×','25'],['50×','50'],['100×','100'],['200×','200'],['500×','500'],['1,000×','1000']],
+        tp:[['2','2'],['5','5'],['8','8'],['10','10'],['20','20'],['50','50'],['100','100']],
+        sl:[['2','2'],['5','5'],['8','8'],['10','10'],['20','20'],['50','50'],['100','100']],
+        max:[['1 position','1'],['2 positions','2'],['3 positions','3'],['5 positions','5'],['10 positions','10']],
+        duration:[['1 tick','1'],['2 ticks','2'],['5 ticks','5'],['10 ticks','10'],['25 ticks','25'],['50 ticks','50'],['100 ticks','100'],['250 ticks','250']]
+      };
+      Object.entries(presets).forEach(([target,choices])=>{
+        const input=$(target),row=document.createElement('div'),menu=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('div');
+        row.className='setting-row';menu.className='quick-options';summary.textContent='Options ▾';list.className='quick-options-list';
+        summary.setAttribute('aria-label','Choose a preset for '+target);
+        choices.forEach(([text,value])=>{
+          const button=document.createElement('button');button.type='button';button.className='quick-option';button.textContent=text;
+          button.onclick=()=>{
+            input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));
+            menu.open=false;input.focus();
+          };
+          list.append(button);
+        });
+        const custom=document.createElement('button');custom.type='button';custom.className='quick-option';custom.textContent='Custom value…';
+        custom.onclick=()=>{menu.open=false;input.focus();};
+        list.append(custom);menu.append(summary,list);
+        input.parentElement.insertBefore(row,input);row.append(input,menu);
+      });
+      const triggerInput=$('trigger'),triggerRow=document.createElement('div'),triggerMenu=document.createElement('details'),triggerSummary=document.createElement('summary'),triggerList=document.createElement('div');
+      triggerRow.className='setting-row';triggerMenu.className='quick-options';triggerSummary.textContent='Options ▾';triggerList.className='quick-options-list';
+      triggerSummary.setAttribute('aria-label','Choose a trigger price');
+      [['Use current price','current'],['Clear trigger','clear'],['Custom value…','custom']].forEach(([text,value])=>{
+        const button=document.createElement('button');button.type='button';button.className='quick-option';button.textContent=text;
+        button.onclick=()=>{
+          if(value==='current'){
+            if(!Number.isFinite(last(sym))){say('No market price is available yet.');return;}
+            triggerInput.value=last(sym);
+          }else if(value==='clear')triggerInput.value='';
+          else{triggerMenu.open=false;triggerInput.focus();return;}
+          triggerInput.dispatchEvent(new Event('input',{bubbles:true}));triggerMenu.open=false;draw();
+        };
+        triggerList.append(button);
+      });
+      triggerMenu.append(triggerSummary,triggerList);triggerInput.parentElement.insertBefore(triggerRow,triggerInput);triggerRow.append(triggerInput,triggerMenu);
+    }
+    function pick(id){
+      sym=id;side=null;candidate=0;candidateTicks=0;$('mult').value=meta(id)[4];M.forEach(m=>$('c-'+m[0]).classList.toggle('sel',m[0]===id));draw();
+    }
+    function filterMarkets(){
+      const query=$('marketSearch').value.trim().toLowerCase();
+      M.forEach(m=>{
+        const button=$('c-'+m[0]);
+        button.hidden=(marketFilter!=='All'&&m[5]!==marketFilter)||!`${m[1]} ${m[2]} ${m[0]}`.toLowerCase().includes(query);
+      });
+    }
+    ['All','Forex','Metals','Crypto','Volatility','Derived'].forEach(category=>{
+      const button=document.createElement('button');
+      button.className='filter-chip'+(category==='All'?' active':'');
+      button.textContent=category;
+      button.onclick=()=>{
+        marketFilter=category;
+        document.querySelectorAll('.filter-chip').forEach(el=>el.classList.toggle('active',el===button));
+        filterMarkets();
+      };
+      $('marketFilters').append(button);
+    });
     M.forEach(m=>{
       const b=document.createElement('button');b.id='c-'+m[0];b.className='market';
       b.innerHTML=`<span class="coin">${m[3]}</span><span class="market-name"><b>${m[1]}</b><small>${m[2]}</small></span><span class="market-change">—</span>`;
       b.onclick=()=>pick(m[0]);$('markets').append(b);
     });
-    $('buy').onclick=()=>trade(1);$('sell').onclick=()=>trade(-1);$('power').onclick=()=>power(!on);$('strat').onchange=()=>side=null;
+    $('buy').onclick=()=>trade(1);$('sell').onclick=()=>trade(-1);$('power').onclick=()=>power(!on);
+    $('strat').onchange=()=>{side=null;candidate=0;candidateTicks=0;};
     $('flat').onclick=()=>{
       if(api&&accountType==='real'&&!confirm('Close all open positions on your LIVE Deriv account?'))return;
       if(api)closePositions();else open.slice().forEach(close);
       draw();
     };
     $('accountType').onchange=()=>{$('liveWarning').hidden=$('accountType').value!=='real'};
+    $('marketSearch').oninput=filterMarkets;
+    $('confirmTicks').onchange=()=>{candidate=0;candidateTicks=0;};
+    $('tradeStyle').onchange=syncTradeStyle;
+    $('chartType').onchange=draw;
     $('conn').onclick=()=>api?unlink('Disconnected. Any existing Deriv positions remain open on your account.'):link();
-    pick(sym);connectPublic();
+    addQuickOptions();pick(sym);syncTradeStyle();connectPublic();
     setInterval(()=>{
-      if(api||(ws&&ws.readyState===1))return;
+      const now=Date.now();
+      if(api){
+        let selectedWentStale=false;
+        M.forEach(m=>{
+          if(liveSymbols.has(m[0])&&now-(liveTickAt[m[0]]||0)>=6000){
+            liveSymbols.delete(m[0]);
+            if(m[0]===sym)selectedWentStale=true;
+          }
+        });
+        if(selectedWentStale){
+          draw();
+          if(on)$('botState').textContent='Waiting for a fresh live tick · entries paused';
+        }
+        return;
+      }
       M.forEach(m=>{
+        if(liveSymbols.has(m[0])&&now-(liveTickAt[m[0]]||0)<6000)return;
+        liveSymbols.delete(m[0]);
         const a=data[m[0]],b=a[a.length-1]||fallbackBase[m[0]]||100;
         tick(m[0],b*(1+(Math.random()-.5)*.0008));
       });
-    },1500);
+    },800);
   </script>
 </body>
 </html>
